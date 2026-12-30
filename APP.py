@@ -628,6 +628,7 @@ NIFTY50_STOCKS = [
     "ONGC.NS","POWERGRID.NS","RELIANCE.NS","SBILIFE.NS","SBIN.NS",
     "SHRIRAMFIN.NS","SUNPHARMA.NS","TATACONSUM.NS","TATASTEEL.NS","TCS.NS",
     "TECHM.NS","TITAN.NS","TMPV.NS","TRENT.NS","ULTRACEMCO.NS",
+    "BAJAJHCARE.NS",     # extra stock, not part of the Nifty 50 index
 ]
 
 TICKER_MAP = {
@@ -804,7 +805,7 @@ def get_stock_data_robust(sym, period, interval):
     return df
 
 
-def candle_chart(data, title, last=None, interval="1d", prev_close=None):
+def candle_chart(data, title, last=None, interval="1d", prev_close=None, volume=True):
     """Investing.com style candlestick chart built from real yfinance candles."""
     if data is None or data.empty: return None
     needed = ['Open','High','Low','Close','Volume']
@@ -823,7 +824,7 @@ def candle_chart(data, title, last=None, interval="1d", prev_close=None):
     if last:
         d = d.tail(last)
 
-    intraday = interval in ('1m', '5m', '15m', '30m')
+    intraday = interval in ('1m', '5m', '15m', '30m', '90m')
     o, h, l, c = (float(d[k].iloc[-1]) for k in ('Open', 'High', 'Low', 'Close'))
     change = c - prev_close
     pct = change / prev_close * 100 if prev_close else 0.0
@@ -837,10 +838,11 @@ def candle_chart(data, title, last=None, interval="1d", prev_close=None):
         wick_x += [x, x, None]
         wick_y += [lo, hi, None]
     # faint volume along the bottom
-    fig.add_trace(go.Bar(x=d.index, y=d['Volume'], hoverinfo="skip",
-                         marker_color=['#45d321' if cl >= op else '#f2140c'
-                                       for cl, op in zip(d['Close'], d['Open'])],
-                         opacity=0.18), secondary_y=True)
+    if volume:
+        fig.add_trace(go.Bar(x=d.index, y=d['Volume'], hoverinfo="skip",
+                             marker_color=['#45d321' if cl >= op else '#f2140c'
+                                           for cl, op in zip(d['Close'], d['Open'])],
+                             opacity=0.18), secondary_y=True)
     fig.add_trace(go.Scatter(x=wick_x, y=wick_y, mode="lines", hoverinfo="skip",
                              line=dict(color="#333333", width=1)), secondary_y=False)
     # solid candle bodies
@@ -896,7 +898,9 @@ def candle_chart(data, title, last=None, interval="1d", prev_close=None):
         if len(holidays):
             breaks.append(dict(values=list(holidays.strftime("%Y-%m-%d"))))
         if intraday:
-            breaks.append(dict(bounds=[15.5, 9.25], pattern="hour"))
+            step = int(interval[:-1])                              # candle size in minutes
+            day_end = 9.25 + -(-375 // step) * step / 60          # room for the last candle of the day
+            breaks.append(dict(bounds=[day_end, 9.25], pattern="hour"))
         fig.update_xaxes(rangebreaks=breaks)
     return fig
 
@@ -1241,11 +1245,11 @@ elif page == "Analysis":
             # ── CANDLESTICK CHARTS ────────────────────────────────────────────
             sec("Candlestick Charts")
             charts = {                       # button: (period, interval, name)
-                "1D": ("1d", "1m", "1 Day"),
-                "1W": ("5d", "5m", "1 Week"),
-                "1M": ("1mo", "30m", "1 Month"),
+                "1D": ("1d", "5m", "1 Day"),
+                "1W": ("5d", "30m", "1 Week"),
+                "1M": ("1mo", "90m", "1 Month"),
                 "6M": ("6mo", "1d", "6 Months"),
-                "1Y": ("1y", "1d", "1 Year"),
+                "1Y": ("1y", "1wk", "1 Year"),
             }
             choice = st.radio("Chart range", list(charts), horizontal=True,
                               key="analysis_range", label_visibility="collapsed")
@@ -1254,7 +1258,7 @@ elif page == "Analysis":
             prev_close = float(daily["Close"].iloc[-2]) if len(daily) > 1 else None
             # same chart design as AI Pattern Detection
             fig = candle_chart(load(p, i), f"{cs.replace('.NS', '')} - {n}",
-                               interval=i, prev_close=prev_close)
+                               interval=i, prev_close=prev_close, volume=False)
             if fig is None:
                 st.info(f"No data available for {n}.")
             else:
@@ -1397,7 +1401,26 @@ elif page == "Make Money":
         rs = avg_gain / avg_loss
         return 100 - (100 / (1 + rs))
 
-    if st.button("Run Scan →", key="scanner_run_btn", width="stretch"):
+    def pick_stock(number):                     # GO button
+        st.session_state.scan_pick = number
+        st.session_state.scan_amount_used = st.session_state.get("scan_amount", 10000.0)
+
+    def calculate():                            # CALCULATE button
+        st.session_state.scan_amount_used = st.session_state.scan_amount
+
+    if "scan_amount" not in st.session_state:
+        st.session_state.scan_amount = 10000.0
+    else:                                       # keep the typed amount between reruns
+        st.session_state.scan_amount = st.session_state.scan_amount
+
+    def clear_position():                       # CLEAR button
+        st.session_state.pop("scan_pick", None)
+        st.session_state.scan_amount = 10000.0
+
+    bar_box, run_box = st.columns([3, 1], vertical_alignment="center")
+    bar_box.markdown(load_html('scan_rules'), unsafe_allow_html=True)
+
+    if run_box.button("Run Scan →", key="scanner_run_btn", width="stretch"):
         results, failed = [], []
         bar = st.progress(0, "Scanning…")
 
@@ -1443,6 +1466,7 @@ elif page == "Make Money":
         bar.empty()
         st.session_state.scan_results = results
         st.session_state.scan_failed = failed
+        st.session_state.pop("scan_pick", None)       # new scan, so wait for GO again
 
     results = st.session_state.get("scan_results")
     failed = st.session_state.get("scan_failed", [])
@@ -1454,45 +1478,59 @@ elif page == "Make Money":
     elif not results:
         st.info("No stocks found matching all conditions.")
     else:
-        sec("Stocks matching RSI >= 60, Price >= SMA20 and volume breakout")
-        table = pd.DataFrame(results)
-        table.index = range(1, len(table) + 1)
-        st.dataframe(table, width="stretch",
-                     column_config={c: st.column_config.NumberColumn(format="%.2f")
-                                    for c in ["Price", "RSI", "SMA20"]})
+        rows_box, side_box = st.columns([1.7, 1], gap="large")
 
-        left, right = st.columns(2)
-        choice = left.selectbox("Select Stock", range(len(results)),
-                                format_func=lambda n: f"{n + 1}. {results[n]['Stock']}")
-        amount = right.number_input("Enter Investment Amount: ₹", min_value=0.0,
-                                    value=10000.0, step=1000.0)
-        selected = results[choice]
-        entry_price = selected["Price"]
-        shares = int(amount // entry_price)
+        with rows_box:
+            sec("Scan results — click GO to calculate position")
+            widths = [1.4, 1.3, 0.8, 0.8, 1.4, 1]
+            for number, row in enumerate(results):
+                name, price, rsi_col, volume_col, tag, go_col = st.columns(widths, vertical_alignment="center")
+                picked = " picked" if st.session_state.get("scan_pick") == number else ""
+                name.markdown(load_html('scan_name', v1=picked, v2=row["Stock"]), unsafe_allow_html=True)
+                price.markdown(load_html('scan_price', v1=format(row["Price"], ",.2f")), unsafe_allow_html=True)
+                rsi_col.markdown(load_html('scan_rsi', v1=format(row["RSI"], ".2f")), unsafe_allow_html=True)
+                ratio = row["Volume"] / row["Avg Volume"] if row["Avg Volume"] else 0
+                volume_col.markdown(load_html('scan_volume', v1=format(ratio, ".2f")), unsafe_allow_html=True)
+                tag.markdown(load_html('scan_tag'), unsafe_allow_html=True)
+                go_col.button("GO", key=f"scan_go_{number}", width="stretch",
+                              on_click=pick_stock, args=(number,))
 
-        if amount <= 0:
-            st.warning("Enter a valid investment amount.")
-        elif shares == 0:
-            st.warning("Investment amount is insufficient to buy one share.")
-        else:
-            stop_loss = round(entry_price * 0.95, 2)
-            target = round(entry_price * 1.15, 2)
-            max_loss = round((entry_price - stop_loss) * shares, 2)
-            max_profit = round((target - entry_price) * shares, 2)
-            rr_ratio = round(max_profit / max_loss, 2) if max_loss > 0 else 0
+        with side_box:
+            choice = st.session_state.get("scan_pick")
+            if choice is None:
+                st.markdown(load_html('scan_waiting'), unsafe_allow_html=True)
+            else:
+                selected = results[choice]
+                amount = st.session_state.scan_amount_used
+                entry_price = selected["Price"]
+                shares = int(amount // entry_price)
 
-            sec("Investment Panel")
-            a, b, c, d = st.columns(4)
-            a.metric("Selected Stock", selected["Stock"])
-            b.metric("Amount", f"₹{amount:,.2f}")
-            c.metric("Entry Price", f"₹{entry_price:,.2f}")
-            d.metric("Shares", f"{shares}")
-            a, b, c, d = st.columns(4)
-            a.metric("Stop Loss", f"₹{stop_loss:,.2f}")
-            b.metric("Target", f"₹{target:,.2f}")
-            c.metric("Max Loss", f"₹{max_loss:,.2f}")
-            d.metric("Max Profit", f"₹{max_profit:,.2f}")
-            st.metric("R:R Ratio", f"{rr_ratio}:1")
+                if amount <= 0:
+                    st.warning("Enter a valid investment amount.")
+                elif shares == 0:
+                    st.warning("Investment amount is insufficient to buy one share.")
+                else:
+                    stop_loss = round(entry_price * 0.95, 2)
+                    target = round(entry_price * 1.15, 2)
+                    max_loss = round((entry_price - stop_loss) * shares, 2)
+                    max_profit = round((target - entry_price) * shares, 2)
+                    rr_ratio = round(max_profit / max_loss, 2) if max_loss > 0 else 0
+                    capital = shares * entry_price
+                    st.markdown(load_html(
+                        'scan_position', v1=selected["Stock"], v2=format(selected["RSI"], ".2f"),
+                        v3=format(entry_price, ",.2f"), v4=shares, v5=format(capital, ",.0f"),
+                        v6=format(amount - capital, ",.0f"), v7=format(stop_loss, ",.2f"),
+                        v8=format(target, ",.2f"), v9=format(max_profit, ",.0f"),
+                        v10=format(max_loss, ",.0f"), v11=format(max_loss / amount * 100, ".2f"),
+                        v12=rr_ratio), unsafe_allow_html=True)
+
+            st.number_input("Investment Amount (Rs.)", min_value=0.0, step=1000.0,
+                            key="scan_amount")
+            calc_col, clear_col = st.columns([2, 1])
+            calc_col.button("Calculate →", key="scan_calculate", width="stretch",
+                            on_click=calculate, disabled=st.session_state.get("scan_pick") is None)
+            clear_col.button("Clear", key="scan_clear", width="stretch", on_click=clear_position)
+
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1555,6 +1593,7 @@ elif page == "AI Chat":
         "ULTRACEMCO.NS": ["ULTRACEMCO", "ULTRATECH"],
         "SHRIRAMFIN.NS": ["SHRIRAMFIN", "SHRIRAM FINANCE"],
         "TRENT.NS": ["TRENT"],
+        "BAJAJHCARE.NS": ["BAJAJHCARE", "BAJAJ HEALTHCARE"],
     }
 
     # ---------- STEP 2: FIND STOCKS ----------

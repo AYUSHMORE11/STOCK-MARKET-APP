@@ -602,3 +602,23 @@ html body .stApp div.st-key-topnav [data-testid="stButton"] button[data-testid^=
   color: #000 !important; -webkit-text-fill-color: #000 !important; }
 html body .stApp div.st-key-topnav [data-testid="stButton"] button[data-testid="stBaseButton-secondary"]:is(:hover, :focus-visible) { background: #fef08a !important; border-color: #fef08a !important; }
 html body .stApp div.st-key-topnav [data-testid="stButton"] button[data-testid="stBaseButton-primary"] { background: #facc15 !important; border-color: #facc15 !important; }
+/* ── Stock Scanner ── */
+.scan-rules { display:flex; flex-wrap:wrap; gap:22px; padding:11px 14px; border:1px solid #1d1d1d; border-radius:8px; background:#0a0a0a; color:#8a8a8a; font-family:monospace; font-size:12px; }
+.scan-name { padding:9px 12px; border:1px solid #1d1d1d; border-radius:8px; background:#0a0a0a; color:#fff; font-weight:700; font-size:13px; overflow-wrap:anywhere; }
+.scan-name, .scan-cell { position:relative; top:-7px; }
+.scan-name.picked { border-color:#6b6b6b; background:#181818; }
+.scan-cell { font-family:monospace; font-size:12px; color:#eee; }
+.scan-bold { font-weight:700; font-size:13px; }
+.scan-dim { color:#777; }
+.scan-tag { color:#22c55e; }
+.scan-card { padding:14px; border:1px solid #1d1d1d; border-radius:12px; background:#0a0a0a; margin-bottom:8px; }
+.scan-wait { color:#777; text-align:center; padding:40px 14px; font-size:13px; }
+.scan-head { display:flex; align-items:center; gap:10px; margin-bottom:12px; color:#8a8a8a; font-family:monospace; font-size:12px; }
+.scan-chip { padding:4px 10px; border:1px solid #333; border-radius:6px; color:#fff; font-weight:700; font-family:sans-serif; font-size:13px; }
+.scan-grid { display:grid; grid-template-columns:1fr 1fr; column-gap:18px; padding:4px 10px; border:1px solid #1d1d1d; border-radius:8px; }
+.scan-grid div { display:flex; justify-content:space-between; gap:6px; padding:8px 0; border-bottom:1px solid #141414; font-family:monospace; font-size:12px; }
+.scan-grid span { color:#777; }
+.scan-grid b { color:#fff; }
+.scan-grid b.scan-red { color:#ef4444; }
+.scan-grid b.scan-green { color:#22c55e; }
+.scan-grid b.scan-gold { color:#eab308; }
